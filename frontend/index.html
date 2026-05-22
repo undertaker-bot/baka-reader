@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>阅读器 - 笨蛋测试召唤兽</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #f5f0e6;
+      color: #333;
+      font-family: Georgia, "Nimbus Roman No9 L", "Songti SC", "SimSun", serif;
+      font-size: 16px;
+      line-height: 1.8;
+      min-height: 100vh;
+    }
+
+    /* ── 顶部导航栏 ──────────────────────────────────────────── */
+    #topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      background: rgba(245, 240, 230, 0.95);
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid #d4c8b8;
+    }
+
+    /* 进度条 */
+    /* ── 进度条 ───────────────────────────────────────────── */
+    #progress-bar-wrap {
+      height: 2px;
+      background: #e0d8cc;
+    }
+    #progress-bar-fill {
+      height: 100%;
+      background: #7a6a52;
+      width: 0%;
+    }
+    #progress-text {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      padding: 0.5rem 1rem 0.4rem;
+    }
+
+    .nav-btn {
+      background: #7a6a52;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 0.3rem 0.9rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s;
+    }
+    .nav-btn:hover { background: #5a4a3a; }
+    .nav-btn:disabled { background: #bbb; cursor: default; }
+
+    #chapter-title {
+      font-size: 1.15rem;
+      font-weight: bold;
+      color: #4a3a28;
+      max-width: 30%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #chapter-select {
+      background: #f5f0e6;
+      color: #4a3a28;
+      border: 1px solid #c4a882;
+      border-radius: 4px;
+      padding: 0.3rem 0.6rem;
+      font-size: 0.85rem;
+      font-family: inherit;
+      cursor: pointer;
+      max-width: 200px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* ── 正文区域 ───────────────────────────────────────────── */
+    #chapter-feed {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 1.5rem 1.5rem 12rem;
+    }
+
+    .chapter-block {
+      margin-bottom: 3rem;
+    }
+
+    .chapter-heading {
+      font-size: 1.4rem;
+      font-weight: bold;
+      color: #3d2b1f;
+      border-bottom: 2px solid #c4a882;
+      padding-bottom: 0.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .chapter-para {
+      text-indent: 2em;
+      margin-bottom: 0.9rem;
+    }
+    .chapter-para:first-child { text-indent: 0; }
+
+    /* ── 章节分隔线 ───────────────────────────────────────── */
+    .chapter-divider {
+      border: none;
+      border-top: 1px dashed #c4a882;
+      margin: 2.5rem 0;
+    }
+
+    /* ── 加载提示 ───────────────────────────────────────────── */
+    .chapter-loading {
+      text-align: center;
+      padding: 1.5rem;
+      color: #9a8a78;
+      font-size: 0.9rem;
+    }
+
+    /* ── 进度条 ───────────────────────────────────────────── */
+    #progress-toast {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #5a4a3a;
+      color: #fff;
+      padding: 0.25rem 0.8rem;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    #progress-toast.show {
+      opacity: 1;
+    }
+
+    /* ── 快捷键提示 ─────────────────────────────────────────── */
+    #shortcuts-hint {
+      position: fixed;
+      bottom: 1rem;
+      right: 1rem;
+      font-size: 0.75rem;
+      color: #bbb;
+      line-height: 1.6;
+      text-align: right;
+    }
+    #shortcuts-hint span {
+      display: inline-block;
+      background: #e8e0d4;
+      border-radius: 3px;
+      padding: 0 4px;
+      margin-left: 2px;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+
+<!-- 顶部导航栏 -->
+<div id="topbar">
+  <!-- 进度条 -->
+  <div id="progress-bar-wrap">
+    <div id="progress-bar-fill"></div>
+  </div>
+    <div id="progress-text">
+      <button class="nav-btn" id="btn-prev">上一章</button>
+      <select id="chapter-select" aria-label="选择章节"></select>
+      <div id="chapter-title">加载中…</div>
+      <button class="nav-btn" id="btn-next">下一章</button>
+    </div>
+</div>
+
+<!-- 正文 -->
+<div id="chapter-feed">
+  <div id="loading">加载中…</div>
+</div>
+
+<!-- 进度提示 toast -->
+<div id="progress-toast"></div>
+
+<!-- 快捷键提示 -->
+<div id="shortcuts-hint">
+  <span>←</span><span>→</span> 章节 &nbsp;
+  <span>J</span><span>K</span> 滚动 &nbsp;
+</div>
+
+<script>
+// ── Config ─────────────────────────────────────────────────────────────────────
+const MAX_LOADED = 30;  // 最多保留 30 个章节，超出后卸载最早的
+
+// ── State ──────────────────────────────────────────────────────────────────────
+let chapters = [];       // [{id, title}]
+let loaded = {};         // {id: {chapter, element}}
+let loadedOrder = [];     // [id, id, ...] 加载顺序（用于卸载）
+let currentId = null;
+let loadingId = null;
+let preloadingId = null; // 正在预加载的章节
+
+// ── DOM ────────────────────────────────────────────────────────────────────────
+const $feed     = document.getElementById('chapter-feed');
+const $title    = document.getElementById('chapter-title');
+const $pFill    = document.getElementById('progress-bar-fill');
+const $btnPrev  = document.getElementById('btn-prev');
+const $btnNext  = document.getElementById('btn-next');
+const $select   = document.getElementById('chapter-select');
+
+// ── API ────────────────────────────────────────────────────────────────────────
+async function getChapters() {
+  const r = await fetch('/api/chapters');
+  if (!r.ok) throw new Error('Failed to load chapter list');
+  return r.json();
+}
+
+async function getChapter(id) {
+  const r = await fetch(`/api/chapters/${id}`);
+  if (!r.ok) throw new Error('Chapter not found');
+  return r.json();
+}
+
+async function getProgress() {
+  const r = await fetch('/api/progress');
+  return r.json();
+}
+
+async function saveProgress(chapterId, scrollTop) {
+  try {
+    await fetch('/api/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_id: chapterId, scroll_top: scrollTop })
+    });
+  } catch (e) {}
+}
+
+// ── Render helpers ─────────────────────────────────────────────────────────────
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildParagraphs(content) {
+  return content
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0)
+    .map(line => `<p class="chapter-para">${escapeHtml(line)}</p>`)
+    .join('');
+}
+
+function buildChapterBlock(chapter) {
+  const block = document.createElement('div');
+  block.className = 'chapter-block';
+  block.dataset.id = chapter.id;
+  block.innerHTML = `
+    <h2 class="chapter-heading" id="heading-${chapter.id}">${escapeHtml(chapter.title || '无标题')}</h2>
+    <div class="chapter-content">${buildParagraphs(chapter.content)}</div>
+  `;
+  return block;
+}
+
+// ── Progress bar ───────────────────────────────────────────────────────────────
+let toastTimer = null;
+
+function showToast(msg) {
+  const toast = document.getElementById('progress-toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 1500);
+}
+
+function updateProgress() {
+  if (!currentId || chapters.length === 0) return;
+  const pos = chapters.findIndex(e => e.id === currentId);
+  const pct = ((pos + 1) / chapters.length) * 100;
+  $pFill.style.width = pct + '%';
+}
+
+// ── Chapter management ────────────────────────────────────────────────────────
+function appendChapter(chapter) {
+  if (loaded[chapter.id]) return;
+  if (Object.keys(loaded).length > 0) {
+    const divider = document.createElement('hr');
+    divider.className = 'chapter-divider';
+    $feed.appendChild(divider);
+  }
+  const block = buildChapterBlock(chapter);
+  $feed.appendChild(block);
+  loaded[chapter.id] = { chapter, element: block };
+  loadedOrder.push(chapter.id);
+  evictOldChapters();
+}
+
+function prependChapter(chapter) {
+  if (loaded[chapter.id]) return;
+  const block = buildChapterBlock(chapter);
+  loaded[chapter.id] = { chapter, element: block };
+  loadedOrder.unshift(chapter.id);
+  const first = $feed.querySelector('.chapter-block');
+  if (first) {
+    $feed.insertBefore(block, first);
+  } else {
+    $feed.appendChild(block);
+  }
+  evictOldChapters();
+  return block;
+}
+
+// ── Memory management ──────────────────────────────────────────────────────────
+function evictOldChapters() {
+  while (loadedOrder.length > MAX_LOADED) {
+    const oldestId = loadedOrder.shift();
+    const entry = loaded[oldestId];
+    if (entry) {
+      entry.element.remove();
+      delete loaded[oldestId];
+    }
+  }
+}
+
+// ── Core: load next chapter (silent, no loading UI) ────────────────────────
+async function loadNextChapter() {
+  const pos = chapters.findIndex(e => e.id === currentId);
+  if (pos < 0 || pos >= chapters.length - 1) return;
+  const nextId = chapters[pos + 1].id;
+  if (loaded[nextId]) {
+    currentId = nextId;
+    updateNav();
+    return;
+  }
+  if (loadingId) return;
+  loadingId = nextId;
+  try {
+    const data = await getChapter(nextId);
+    const chapter = { id: nextId, title: data.title || nextId, content: data.content };
+    appendChapter(chapter);
+    currentId = nextId;
+    updateNav();
+  } catch (e) {}
+  loadingId = null;
+}
+
+async function loadPrevChapter() {
+  const pos = chapters.findIndex(e => e.id === currentId);
+  if (pos <= 0) return;
+  const prevId = chapters[pos - 1].id;
+  if (loaded[prevId]) {
+    currentId = prevId;
+    updateNav();
+    return;
+  }
+  if (loadingId) return;
+  loadingId = prevId;
+
+  const loader = document.createElement('div');
+  loader.className = 'chapter-loading';
+  loader.id = 'prev-loader';
+  loader.textContent = '加载上一章…';
+  $feed.insertBefore(loader, $feed.firstChild);
+
+  try {
+    const data = await getChapter(prevId);
+    document.getElementById('prev-loader').remove();
+    const chapter = { id: prevId, title: data.title || prevId, content: data.content };
+    currentId = prevId;
+    updateNav();
+    const block = prependChapter(chapter);
+    if (block) {
+      const offset = window.scrollY + block.offsetHeight + 60;
+      window.scrollTo({ top: offset, behavior: 'auto' });
+    }
+    loadingId = null;
+  } catch (e) {
+    document.getElementById('prev-loader').remove();
+    loadingId = null;
+  }
+}
+
+// ── Preload next chapter (runs silently when approaching bottom) ─────────────
+async function preloadNext() {
+  const pos = chapters.findIndex(e => e.id === currentId);
+  if (pos < 0 || pos >= chapters.length - 1) return;
+  const nextId = chapters[pos + 1].id;
+  if (loaded[nextId] || loadingId === nextId || preloadingId === nextId) return;
+  preloadingId = nextId;
+  try {
+    await getChapter(nextId);
+    loaded[nextId] = { chapter: { id: nextId }, element: null, preloaded: true };
+  } catch (e) {}
+  preloadingId = null;
+}
+
+// ── Jump to chapter (select change) ───────────────────────────────────────────
+async function jumpToChapter(id) {
+  $feed.innerHTML = '';
+  loaded = {};
+  loadedOrder = [];
+  currentId = null;
+  loadingId = null;
+
+  $title.textContent = '加载中…';
+  const loader = document.createElement('div');
+  loader.className = 'chapter-loading';
+  loader.textContent = '加载中…';
+  $feed.appendChild(loader);
+
+  try {
+    const data = await getChapter(id);
+    $feed.innerHTML = '';
+    const start = { id, title: data.title || id, content: data.content };
+    appendChapter(start);
+    currentId = id;
+    updateNav();
+    updateProgress();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    await saveProgress(id, 0);
+    // 预加载下一章
+    preloadNext();
+  } catch (e) {
+    $feed.innerHTML = '<p class="chapter-loading">章节加载失败，请刷新重试。</p>';
+  }
+}
+
+
+
+// ── Nav update ────────────────────────────────────────────────────────────────
+function updateNav() {
+  const pos = chapters.findIndex(e => e.id === currentId);
+  $btnPrev.disabled = pos <= 0;
+  $btnNext.disabled = pos >= chapters.length - 1;
+  if (pos >= 0) {
+    $title.textContent = chapters[pos].title || currentId;
+    document.title = (chapters[pos].title || currentId) + ' - 笨蛋测试召唤兽';
+  }
+  updateProgress();
+  $select.value = currentId;
+}
+
+// ── Progress save (debounced) ─────────────────────────────────────────────────
+let saveTimer = null;
+let lastSaved = { chapterId: null, scrollTop: 0 };
+
+function scheduleProgressSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const scrollTop = Math.round(window.scrollY);
+    if (scrollTop !== lastSaved.scrollTop || currentId !== lastSaved.chapterId) {
+      await saveProgress(currentId, scrollTop);
+      lastSaved = { chapterId: currentId, scrollTop };
+    }
+  }, 500);
+}
+
+// ── Scroll detection ───────────────────────────────────────────────────────────
+let scrollTimer = null;
+
+window.addEventListener('scroll', () => {
+  scheduleProgressSave();
+
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    if (loadingId) return;
+
+    const scrollY = window.scrollY;
+    const docH = document.body.scrollHeight;
+    const winH = window.innerHeight;
+    const distToBottom = docH - scrollY - winH;
+    const distToTop = scrollY;
+
+    // 距底 300px 之内：自动加载下一章
+    if (distToBottom < 300) {
+      loadNextChapter();
+    }
+    // 距顶 60px 之内：加载上一章
+    else if (distToTop < 60) {
+      loadPrevChapter();
+    }
+  }, 250);
+}, { passive: true });
+
+// ── Navigation buttons ─────────────────────────────────────────────────────────
+  $btnPrev.addEventListener('click', () => {
+  const pos = chapters.findIndex(e => e.id === currentId);
+  if (pos > 0) {
+    currentId = chapters[pos - 1].id;
+    updateNav();
+  }
+});
+
+  $btnNext.addEventListener('click', () => {
+  const pos = chapters.findIndex(e => e.id === currentId);
+  if (pos < chapters.length - 1) {
+    currentId = chapters[pos + 1].id;
+    updateNav();
+  }
+});
+
+
+
+$select.addEventListener('change', () => {
+  jumpToChapter($select.value);
+});
+
+window.addEventListener('popstate', e => {
+  if (e.state?.id) jumpToChapter(e.state.id);
+});
+
+// ── Keyboard shortcuts ────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  switch (e.key) {
+    case 'ArrowLeft': $btnPrev.click(); break;
+    case 'ArrowRight': $btnNext.click(); break;
+    case 'j':
+    case 'J': window.scrollBy({ top: 80, behavior: 'smooth' }); break;
+    case 'k':
+    case 'K': window.scrollBy({ top: -80, behavior: 'smooth' }); break;
+  }
+});
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+(async () => {
+  chapters = await getChapters();
+
+  // 初始化章节下拉
+  $select.innerHTML = '';
+  chapters.forEach(ch => {
+    const opt = document.createElement('option');
+    opt.value = ch.id;
+    opt.textContent = ch.id + ' ' + ch.title;
+    $select.appendChild(opt);
+  });
+
+
+  let startId = chapters[0].id;
+  let startScroll = 0;
+  try {
+    const progress = await getProgress();
+    const savedId = progress.chapter_id || progress.chapterId;
+    const savedScroll = progress.scroll_top ?? progress.scrollTop ?? 0;
+    if (savedId && chapters.find(e => e.id === savedId)) {
+      startId = savedId;
+      startScroll = savedScroll;
+    }
+  } catch (e) {}
+
+  await jumpToChapter(startId);
+  if (startScroll > 0) {
+    setTimeout(() => window.scrollTo({ top: startScroll, behavior: 'auto' }), 100);
+  }
+  // 初始预加载下一章
+  setTimeout(() => preloadNext(), 500);
+})();
+</script>
+</body>
+</html>
